@@ -109,6 +109,8 @@ def process_video(path, roi_mode: str = "face", rotation: int | str = "auto",
     tracker = FaceTracker(fps=fps_reported if fps_reported > 1 else 30.0)
 
     ts, rgb, luma, clipped, valid_frac, centres, sizes = [], [], [], [], [], [], []
+    scene = []  # whole-frame brightness: lighting level independent of skin tone
+    bg = []     # brightness of the background (frame minus face): no pulse, only lighting
     det_tries = det_hits = 0
     width = height = 0
     while True:
@@ -133,6 +135,19 @@ def process_video(path, roi_mode: str = "face", rotation: int | str = "auto",
                 centres.append((box[0] + box[2] / 2, box[1] + box[3] / 2))
                 sizes.append(box[2])
 
+        small = cv2.cvtColor(cv2.resize(frame, (64, 64), interpolation=cv2.INTER_AREA),
+                             cv2.COLOR_BGR2GRAY).astype(np.float32)
+        scene.append(float(small.mean()))
+        if roi_mode != "full" and box is not None:
+            bx, by, bw, bh = box
+            x0, x1 = int((bx - 0.2 * bw) * 64 / width), int(np.ceil((bx + 1.2 * bw) * 64 / width))
+            y0, y1 = int((by - 0.2 * bh) * 64 / height), int(np.ceil((by + 1.4 * bh) * 64 / height))
+            m = np.ones_like(small, bool)
+            m[max(y0, 0):max(y1, 0), max(x0, 0):max(x1, 0)] = False
+            bg.append(float(small[m].mean()) if m.sum() >= 64 else np.nan)
+        else:
+            bg.append(scene[-1])
+
         st = roi_stats(frame, rects) if rects else None
         if st is None:
             rgb.append([np.nan] * 3)
@@ -156,6 +171,7 @@ def process_video(path, roi_mode: str = "face", rotation: int | str = "auto",
 
     t, keep, ts_source = _clean_timestamps(np.asarray(ts, float), fps_reported)
     rgb = np.asarray(rgb, float)[keep]
+    bg = np.asarray(bg, float)[keep]
     t = t[keep]
     duration = float(t[-1] - t[0])
     res.update(timestamp_source=ts_source, duration_s=round(duration, 2),
@@ -170,6 +186,7 @@ def process_video(path, roi_mode: str = "face", rotation: int | str = "auto",
     res["brightness_std"] = _r(np.nanstd(luma)) if np.isfinite(luma).any() else float("nan")
     res["clipped_frac"] = _r(np.nanmean(clipped), 4) if np.isfinite(clipped).any() else float("nan")
     res["skin_valid_frac"] = _r(np.mean(valid_frac), 3)
+    res["scene_brightness"] = _r(np.mean(scene)) if scene else float("nan")
     if len(centres) > 2:
         c = np.asarray(centres)
         s = float(np.mean(sizes))
@@ -188,9 +205,12 @@ def process_video(path, roi_mode: str = "face", rotation: int | str = "auto",
     try:
         rgb = methods.fill_gaps(t, rgb)
         t_u, rgb_u = methods.resample_uniform(t, rgb, TARGET_FS)
+        bg_ok = np.isfinite(bg)
+        bg_u = (np.interp(t_u, t[bg_ok], bg[bg_ok]) if bg_ok.sum() > 2
+                else np.full(len(t_u), np.nan))
         sel = t_u >= t_u[0] + SKIP_START_S
         if sel.sum() > 5 * TARGET_FS:
-            t_u, rgb_u = t_u[sel], rgb_u[sel]
+            t_u, rgb_u, bg_u = t_u[sel], rgb_u[sel], bg_u[sel]
         if len(t_u) < 5 * TARGET_FS:
             return _fail(res, "less than 5 s of usable video", t_start)
 
@@ -210,6 +230,19 @@ def process_video(path, roi_mode: str = "face", rotation: int | str = "auto",
         # how many methods agree within 5 bpm of the main one
         res["methods_agree"] = int(sum(abs(res[f"hr_{m}"] - res["hr_bpm"]) <= 5
                                        for m in methods.METHODS))
+        # share of 10 s windows whose HR is within 5 bpm of the answer (robust to one bad window)
+        res["hr_windows_agree"] = _r(np.mean(np.abs(win - res["hr_bpm"]) <= 5), 3)
+        # lighting flicker: the background has no pulse, so a rhythm there is the light.
+        # bg_flicker_pct = size of heart-rate-band rhythm in the background (% of its brightness)
+        # bg_pulse_corr  = how much the "pulse" we measured looks like that background rhythm
+        if np.isfinite(bg_u).all() and bg_u.mean() > 1:
+            bg_bp = methods.bandpass(bg_u, TARGET_FS)
+            res["bg_flicker_pct"] = _r(100 * bg_bp.std() / bg_u.mean(), 3)
+            pp = signals[MAIN_METHOD][0]
+            c = np.corrcoef(bg_bp, pp)[0, 1] if bg_bp.std() > 0 and pp.std() > 0 else 0.0
+            res["bg_pulse_corr"] = _r(abs(c), 3)
+        else:
+            res["bg_flicker_pct"] = res["bg_pulse_corr"] = float("nan")
     except Exception as e:  # keep batch runs going
         return _fail(res, f"processing error: {e}", t_start)
 

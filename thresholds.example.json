@@ -1,0 +1,18 @@
+{
+  "min_duration_s": 20.0,
+  "min_fps": 10.0,
+  "min_face_frac": 0.8,
+  "min_face_size_px": 120,
+  "min_scene_brightness": 45.0,
+  "min_skin_brightness": 25.0,
+  "max_clipped_frac": 0.05,
+  "max_brightness_cv": 0.06,
+  "max_face_motion": 0.1,
+  "max_face_motion_p95": 0.04,
+  "max_bg_flicker_pct": 0.5,
+  "max_bg_pulse_corr": 0.6,
+  "min_snr_db": -3.0,
+  "min_methods_agree": 2,
+  "min_hr_windows_agree": 0.7,
+  "max_hr_windows_std": 25.0
+}

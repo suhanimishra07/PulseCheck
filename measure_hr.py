@@ -24,9 +24,9 @@ VIDEO_EXT = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".3gp", ".webm"}
 COLUMNS = [
     "file", "status", "hr_bpm", "snr_db", "methods_agree",
     "hr_pos", "hr_chrom", "hr_green", "snr_pos", "snr_chrom", "snr_green",
-    "hr_windows_median", "hr_windows_std",
+    "hr_windows_median", "hr_windows_std", "hr_windows_agree", "bg_flicker_pct", "bg_pulse_corr",
     "face_frac", "face_detect_rate", "face_motion", "face_motion_p95", "face_size_px",
-    "brightness_mean", "brightness_std", "clipped_frac", "skin_valid_frac",
+    "brightness_mean", "brightness_std", "clipped_frac", "skin_valid_frac", "scene_brightness",
     "fps_reported", "fps_effective", "frame_interval_jitter_ms", "timestamp_source",
     "duration_s", "n_frames", "width", "height", "rotation", "codec",
     "processing_s", "error", "path",
