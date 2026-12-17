@@ -128,6 +128,24 @@ python tools/evaluate_gate.py output/merged.csv --group phone location skin_tone
 
 Thresholds were set before looking at our recordings. If you tune them, tune on the degraded clips or half the data and report on the rest. Otherwise the improvement is overstated.
 
+## CS3 accuracy analysis
+
+Match pipeline results to smartwatch or oximeter readings, calculate agreement metrics,
+and break down accuracy by phone, location, skin tone and activity:
+
+```bash
+python tools/analyze_accuracy.py output/results.csv --ref recordings_log.csv \
+  --group phone location skin_tone activity -o output/accuracy
+```
+
+The reference file needs `file` and `ref_hr` columns. If you already have a merged CSV,
+use `python tools/analyze_accuracy.py output/merged.csv --ref-col ref_hr`.
+
+The command writes `accuracy_report.md`, `matched_rows.csv`, `scatter.png`, an overall
+`bland_altman.png`, and subgroup Bland-Altman plots. The report includes MAE, median
+absolute error, RMSE, percentage within 5 and 10 bpm, Pearson correlation, bias and
+95% Bland-Altman limits of agreement.
+
 ## Recording tips (for the field lead)
 
 - **30 seconds or longer** per clip. Keep the person still, face filling about a third of the frame, front camera or back camera on a stand.
